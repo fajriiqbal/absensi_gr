@@ -23,6 +23,11 @@
             <div><p class="text-xs text-[#7a8780]">Pulang</p><p class="mt-1 font-semibold tabular-nums text-[#34483f]" x-text="item.waktu_pulang"></p></div>
           </div>
           <p class="mt-3 break-words text-xs text-[#63736b]"><span x-text="item.metode"></span><span class="mx-1">·</span><span x-text="item.status_pulang"></span></p>
+          <div class="mt-3 flex flex-wrap gap-2" x-show="item.keterangan_izin.length">
+            <template x-for="note in item.keterangan_izin" :key="note">
+              <span class="rounded-full bg-[#fff4df] px-2.5 py-1 text-xs font-semibold text-[#805b16]" x-text="note"></span>
+            </template>
+          </div>
         </article>
       </template>
       <div x-show="items.length === 0" class="rounded-2xl border border-dashed border-[#cfd7d2] bg-white px-4 py-8 text-center text-sm text-[#63736b]">Belum ada presensi hari ini.</div>
@@ -31,7 +36,7 @@
       <table class="w-full min-w-[740px] text-left text-sm">
         <thead class="border-b border-[#dbe1dc] bg-[#f8faf8] text-xs uppercase tracking-wide text-[#63736b]"><tr><th class="px-4 py-3">Nama Guru</th><th class="px-4 py-3">NIP</th><th class="px-4 py-3">Masuk</th><th class="px-4 py-3">Pulang</th><th class="px-4 py-3">Metode</th><th class="px-4 py-3">Status Masuk / Pulang</th></tr></thead>
         <tbody class="divide-y divide-[#e6ebe7]">
-          <template x-for="item in items" :key="item.nip"><tr><td class="px-4 py-3 font-medium" x-text="item.nama"></td><td class="px-4 py-3 font-mono text-xs" x-text="item.nip"></td><td class="px-4 py-3 tabular-nums" x-text="item.waktu_masuk"></td><td class="px-4 py-3 tabular-nums" x-text="item.waktu_pulang"></td><td class="px-4 py-3" x-text="item.metode"></td><td class="px-4 py-3"><span x-text="item.status"></span><span class="mt-1 block text-xs text-[#63736b]" x-text="item.status_pulang"></span></td></tr></template>
+          <template x-for="item in items" :key="item.nip"><tr><td class="px-4 py-3 font-medium" x-text="item.nama"></td><td class="px-4 py-3 font-mono text-xs" x-text="item.nip"></td><td class="px-4 py-3 tabular-nums" x-text="item.waktu_masuk"></td><td class="px-4 py-3 tabular-nums" x-text="item.waktu_pulang"></td><td class="px-4 py-3" x-text="item.metode"></td><td class="px-4 py-3"><span x-text="item.status"></span><span class="mt-1 block text-xs text-[#63736b]" x-text="item.status_pulang"></span><template x-for="note in item.keterangan_izin" :key="note"><span class="mt-1 block text-xs font-semibold text-[#805b16]" x-text="note"></span></template></td></tr></template>
           <tr x-show="items.length === 0"><td colspan="6" class="px-4 py-8 text-center text-[#63736b]">Belum ada presensi hari ini.</td></tr>
         </tbody>
       </table>

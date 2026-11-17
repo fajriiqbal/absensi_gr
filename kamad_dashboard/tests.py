@@ -15,6 +15,91 @@ from core.models import PengaturanWaktuPresensi
 
 
 class DashboardTests(TestCase):
+    def test_live_feed_shows_approved_sick_and_late_leave_notes_only(self):
+        kamad = UserGuru.objects.create_user(
+            username="dashboard-leave-kamad",
+            nip="900015",
+            nama_lengkap="Kamad Izin",
+            email="dashboard-leave-kamad@example.test",
+            password="test-password-123",
+            role="kamad",
+        )
+        sick_teacher = UserGuru.objects.create_user(
+            username="dashboard-sick-teacher",
+            nip="900016",
+            nama_lengkap="Guru Sakit",
+            email="dashboard-sick@example.test",
+            password="test-password-123",
+        )
+        late_teacher = UserGuru.objects.create_user(
+            username="dashboard-late-teacher",
+            nip="900017",
+            nama_lengkap="Guru Terlambat",
+            email="dashboard-late@example.test",
+            password="test-password-123",
+        )
+        regular_teacher = UserGuru.objects.create_user(
+            username="dashboard-regular-teacher",
+            nip="900018",
+            nama_lengkap="Guru Biasa",
+            email="dashboard-regular@example.test",
+            password="test-password-123",
+        )
+        today = timezone.localdate()
+        AbsensiLog.objects.create(
+            guru=late_teacher,
+            tanggal=today,
+            metode_scan="izin_telat",
+            status="terlambat",
+        )
+        AbsensiLog.objects.create(
+            guru=regular_teacher,
+            tanggal=today,
+            metode_scan="qr_tv",
+            status="hadir",
+        )
+        PengajuanIzin.objects.create(
+            guru=sick_teacher,
+            jenis_izin="sakit",
+            tgl_mulai=today,
+            tgl_selesai=today,
+            alasan="Sakit",
+            status_approval="disetujui",
+        )
+        PengajuanIzin.objects.create(
+            guru=late_teacher,
+            jenis_izin="datang_terlambat",
+            tgl_mulai=today,
+            tgl_selesai=today,
+            jam_datang_diminta=time(9, 0),
+            alasan="Keperluan",
+            status_approval="disetujui",
+        )
+        PengajuanIzin.objects.create(
+            guru=regular_teacher,
+            jenis_izin="datang_terlambat",
+            tgl_mulai=today,
+            tgl_selesai=today,
+            jam_datang_diminta=time(9, 0),
+            alasan="Belum disetujui",
+        )
+        self.client.force_login(kamad)
+
+        response = self.client.get(reverse("kamad-live-feed"))
+
+        self.assertEqual(response.status_code, 200)
+        items_by_nip = {item["nip"]: item for item in response.json()["items"]}
+        self.assertEqual(items_by_nip[sick_teacher.nip]["keterangan_izin"], ["Izin sakit"])
+        self.assertEqual(
+            items_by_nip[late_teacher.nip]["keterangan_izin"],
+            ["Izin datang terlambat"],
+        )
+        self.assertEqual(items_by_nip[regular_teacher.nip]["keterangan_izin"], [])
+        self.assertNotIn(
+            sick_teacher.nama_lengkap,
+            [teacher["nama"] for teacher in response.json()["belum_absen"]],
+        )
+
     def test_live_feed_lists_active_teachers_without_today_attendance(self):
         kamad = UserGuru.objects.create_user(
             username="dashboard-live-kamad",

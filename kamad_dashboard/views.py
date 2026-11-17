@@ -93,21 +93,54 @@ def leave_report(request):
 def live_feed(request):
     today = timezone.localdate()
     logs = AbsensiLog.objects.filter(tanggal=today).select_related("guru").order_by("-waktu_masuk")[:100]
-    present_teacher_ids = AbsensiLog.objects.filter(tanggal=today).values("guru_id")
+    approved_leaves = PengajuanIzin.objects.filter(
+        status_approval="disetujui",
+        jenis_izin__in=("sakit", "datang_terlambat"),
+        tgl_mulai__lte=today,
+        tgl_selesai__gte=today,
+    ).select_related("guru")
+    leave_notes = {}
+    sick_leave_teachers = {}
+    for leave in approved_leaves:
+        note = "Izin sakit" if leave.jenis_izin == "sakit" else "Izin datang terlambat"
+        leave_notes.setdefault(leave.guru_id, []).append(note)
+        if leave.jenis_izin == "sakit":
+            sick_leave_teachers[leave.guru_id] = leave.guru
+
+    attendance_teacher_ids = set(
+        AbsensiLog.objects.filter(tanggal=today).values_list("guru_id", flat=True)
+    )
+    sick_without_attendance = [
+        teacher for teacher_id, teacher in sick_leave_teachers.items()
+        if teacher_id not in attendance_teacher_ids
+    ]
+    present_teacher_ids = attendance_teacher_ids | set(sick_leave_teachers)
     missing_teachers = UserGuru.objects.filter(
         role="guru",
         is_active=True,
     ).exclude(pk__in=present_teacher_ids).order_by("nama_lengkap", "nip")
+    items = [{
+        "nama": log.guru.nama_lengkap,
+        "nip": log.guru.nip,
+        "waktu_masuk": timezone.localtime(log.waktu_masuk).strftime("%H:%M") if log.waktu_masuk else "-",
+        "waktu_pulang": timezone.localtime(log.waktu_pulang).strftime("%H:%M") if log.waktu_pulang else "-",
+        "metode": log.get_metode_scan_display(),
+        "status": log.get_status_display(),
+        "status_pulang": log.get_status_pulang_display() if log.status_pulang else "-",
+        "keterangan_izin": leave_notes.get(log.guru_id, []),
+    } for log in logs]
+    items.extend({
+        "nama": teacher.nama_lengkap,
+        "nip": teacher.nip,
+        "waktu_masuk": "-",
+        "waktu_pulang": "-",
+        "metode": "-",
+        "status": "Izin Sakit",
+        "status_pulang": "-",
+        "keterangan_izin": leave_notes.get(teacher.pk, []),
+    } for teacher in sick_without_attendance)
     return JsonResponse({
-        "items": [{
-            "nama": log.guru.nama_lengkap,
-            "nip": log.guru.nip,
-            "waktu_masuk": timezone.localtime(log.waktu_masuk).strftime("%H:%M") if log.waktu_masuk else "-",
-            "waktu_pulang": timezone.localtime(log.waktu_pulang).strftime("%H:%M") if log.waktu_pulang else "-",
-            "metode": log.get_metode_scan_display(),
-            "status": log.get_status_display(),
-            "status_pulang": log.get_status_pulang_display() if log.status_pulang else "-",
-        } for log in logs],
+        "items": items,
         "belum_absen": [{
             "nama": guru.nama_lengkap,
             "nip": guru.nip,
