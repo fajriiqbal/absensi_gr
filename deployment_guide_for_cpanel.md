@@ -76,7 +76,7 @@ Anda adalah seorang Senior Django Developer. Saya sedang mengembangkan sistem ab
 
 Saya sudah memiliki file template Excel bernama `template_absen.xlsx` yang memiliki format, kop surat, warna, border, dan rumus durasi keterlambatan yang baku. Tujuan utamanya adalah sistem dapat membaca database absensi menggunakan Django ORM, lalu memasukkannya ke dalam template Excel tersebut menggunakan library `openpyxl` tanpa merusak format aslinya.
 
-Berikut adalah spesifikasi detail fitur yang harus Anda buat:
+Berikut adalah spesifikasi detail fitur yang harus Anda buat:python manage.py migrate
 
 ### 1. Kebutuhan Antarmuka (HTML/Django Templates)
 - Buatkan form HTML sederhana menggunakan Tailwind CSS/Bootstrap yang berisi filter "Bulan" dan "Tahun", beserta tombol "Cetak Absensi Excel".

@@ -276,6 +276,15 @@
     };
   </script>
   <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', event => {
+        const notification = event.data;
+        if (notification?.type !== 'push-notification') return;
+        window.showGlassNotification?.(`${notification.title}: ${notification.body}`);
+      });
+    }
+  </script>
+  <script>
     (() => {
       const overlay = document.querySelector('#page-loading-overlay');
       const title = overlay?.querySelector('[data-loading-title]');

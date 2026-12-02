@@ -1,4 +1,4 @@
-const CACHE_NAME = 'presensi-static-v6';
+const CACHE_NAME = 'presensi-static-v7';
 const APP_ASSETS = [
 	'/pwa/manifest-v5.json',
 	'/pwa/icon/v5/64.png',
@@ -38,15 +38,26 @@ self.addEventListener('push', event => {
 	let data = {};
 	try { data = event.data ? event.data.json() : {}; } catch (_) {}
 	const title = data.title || 'Presensi Guru';
+	const body = data.body || 'Ada pembaruan baru.';
 	const options = {
-		body: data.body || 'Ada pembaruan baru.',
+		body,
 		icon: '/pwa/icon/v5/192.png',
 		badge: '/pwa/icon/v5/64.png',
 		data: { url: data.url || '/guru/scan' },
 		tag: data.tag || 'presensi-notification',
 		renotify: true,
 	};
-	event.waitUntil(self.registration.showNotification(title, options));
+	event.waitUntil(Promise.all([
+		self.registration.showNotification(title, options),
+		self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
+			clients.forEach(client => client.postMessage({
+				type: 'push-notification',
+				title,
+				body,
+				url: options.data.url,
+			}));
+		}),
+	]));
 });
 
 self.addEventListener('notificationclick', event => {
