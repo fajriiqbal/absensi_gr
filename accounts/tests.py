@@ -1,7 +1,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from accounts.models import UserGuru
+from accounts.models import PushSubscription, UserGuru
 
 
 class LoginPageTests(TestCase):
@@ -64,3 +64,32 @@ class LoginPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "install-status")
         self.assertContains(response, "/service-worker.js")
+
+    def test_push_subscription_can_be_saved_and_removed(self):
+        teacher = UserGuru.objects.create_user(
+            username="push-guru",
+            nip="198005",
+            nama_lengkap="Guru Push",
+            email="push@example.test",
+            password="StrongPass123!",
+        )
+        self.client.force_login(teacher)
+        subscription = {
+            "endpoint": "https://push.example.test/subscription/1",
+            "keys": {"p256dh": "p256dh-value", "auth": "auth-value"},
+        }
+        response = self.client.post(
+            reverse("push-subscribe"),
+            data=subscription,
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(PushSubscription.objects.filter(user=teacher, endpoint=subscription["endpoint"]).exists())
+
+        response = self.client.post(
+            reverse("push-unsubscribe"),
+            data={"endpoint": subscription["endpoint"]},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(PushSubscription.objects.filter(user=teacher).exists())

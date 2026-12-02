@@ -7,6 +7,7 @@
   <p class="mt-2 max-w-xl text-[#63736b]">Aktifkan izin kamera dan lokasi agar pemindaian presensi dapat berjalan.</p>
   <div class="mt-8 divide-y divide-[#dbe1dc] border-y border-[#dbe1dc] bg-white">
     <div class="flex items-center justify-between gap-4 p-5"><div><h2 class="font-semibold">Instal aplikasi</h2><p class="mt-1 text-sm text-[#63736b]">Tambahkan Presensi ke layar utama perangkat.</p><p id="install-status" class="mt-2 max-w-xl text-sm text-[#17634c]" role="status" aria-live="polite">Memeriksa kesiapan instalasi...</p><p class="mt-1 max-w-xl text-xs text-[#7a8780]">Jika tombol belum aktif, pastikan menggunakan HTTPS dan cek menu browser untuk opsi Instal aplikasi.</p></div><button id="install-app" class="button button-primary" disabled>Instal</button></div>
+    <div class="flex items-center justify-between gap-4 p-5"><div><h2 class="font-semibold">Notifikasi perangkat</h2><p id="push-status" class="mt-1 text-sm text-[#63736b]">Belum diperiksa</p></div><button id="push-toggle" class="button button-muted">Aktifkan</button></div>
     <div class="flex items-center justify-between gap-4 p-5"><div><h2 class="font-semibold">Lokasi perangkat</h2><p id="location-status" class="mt-1 text-sm text-[#63736b]">Belum diperiksa</p></div><button id="check-location" class="button button-muted">Periksa GPS</button></div>
     <div class="flex items-center justify-between gap-4 p-5"><div><h2 class="font-semibold">Kamera</h2><p id="camera-status" class="mt-1 text-sm text-[#63736b]">Izin diminta saat mulai scan.</p></div><a class="button button-muted" href="{% url 'guru-scan' %}">Buka pemindai</a></div>
   </div>
@@ -71,6 +72,91 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     .catch(() => { installStatus.textContent += ' Gagal mendaftarkan service worker; muat ulang halaman.'; });
 } else if (!('serviceWorker' in navigator)) {
   installStatus.textContent += ' Browser ini tidak mendukung service worker.';
+}
+
+const pushButton = document.querySelector('#push-toggle');
+const pushStatus = document.querySelector('#push-status');
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map(character => character.charCodeAt(0)));
+}
+
+async function getPushSubscription() {
+  const registration = await navigator.serviceWorker.ready;
+  return registration.pushManager.getSubscription();
+}
+
+async function refreshPushStatus() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    pushStatus.textContent = 'Browser ini tidak mendukung notifikasi Web Push.';
+    pushButton.disabled = true;
+    return;
+  }
+  if (!window.isSecureContext) {
+    pushStatus.textContent = 'Notifikasi memerlukan HTTPS.';
+    pushButton.disabled = true;
+    return;
+  }
+  const subscription = await getPushSubscription();
+  const permission = Notification.permission;
+  if (subscription && permission === 'granted') {
+    pushStatus.textContent = 'Notifikasi aktif di perangkat ini.';
+    pushButton.textContent = 'Nonaktifkan';
+  } else {
+    pushStatus.textContent = permission === 'denied'
+      ? 'Izin notifikasi ditolak. Aktifkan di pengaturan browser.'
+      : 'Notifikasi belum aktif.';
+    pushButton.textContent = 'Aktifkan';
+  }
+}
+
+pushButton.addEventListener('click', async () => {
+  pushButton.disabled = true;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+    if (subscription) {
+      await subscription.unsubscribe();
+      await fetch('{% url "push-unsubscribe" %}', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+        body: JSON.stringify({endpoint: subscription.endpoint}),
+      });
+    } else {
+      if (!{{ vapid_public_key|yesno:"true,false" }}) {
+        pushStatus.textContent = 'Konfigurasi kunci notifikasi server belum selesai.';
+        pushButton.disabled = false;
+        return;
+      }
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') throw new Error('Izin notifikasi ditolak.');
+      const publicKeyResponse = await fetch('{% url "push-public-key" %}');
+      const publicKeyData = await publicKeyResponse.json();
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKeyData.publicKey),
+      });
+      await fetch('{% url "push-subscribe" %}', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+        body: JSON.stringify(subscription.toJSON()),
+      });
+    }
+  } catch (error) {
+    pushStatus.textContent = error.message || 'Tidak dapat mengubah pengaturan notifikasi.';
+  }
+  pushButton.disabled = false;
+  await refreshPushStatus();
+});
+
+if (window.isSecureContext) {
+  refreshPushStatus();
+} else {
+  pushStatus.textContent = 'Notifikasi memerlukan HTTPS.';
+  pushButton.disabled = true;
 }
 </script>
 {% endblock %}

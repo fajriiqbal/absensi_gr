@@ -11,6 +11,7 @@ from accounts.models import UserGuru
 from attendance.models import AbsensiLog, PengajuanIzin
 from attendance.reporting import MONTH_NAMES, build_leave_workbook, report_month_name, resolve_report_period
 from core.models import PengaturanWaktuPresensi
+from core.push_notifications import send_push_notification
 
 
 REPORT_MONTH_OPTIONS = tuple(enumerate(MONTH_NAMES, start=1))
@@ -246,4 +247,11 @@ def approve_leave(request, pk):
         leave.approved_at = timezone.now()
         leave.catatan_kamad = request.POST.get("catatan", "").strip()[:2000]
         leave.save(update_fields=("status_approval", "approved_by", "approved_at", "catatan_kamad"))
+    decision_text = "disetujui" if decision == "disetujui" else "ditolak"
+    send_push_notification(
+        leave.guru,
+        f"Pengajuan izin {decision_text}",
+        f"Pengajuan {leave.get_jenis_izin_display()} Anda telah {decision_text}.",
+        "/guru/riwayat/",
+    )
     return JsonResponse({"status": "ok", "message": "Keputusan pengajuan berhasil disimpan."})

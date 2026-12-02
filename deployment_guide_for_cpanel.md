@@ -32,6 +32,9 @@ Panduan ini untuk aplikasi **absensi_gr** pada domain `absen.mtssunankalijagatul
 | `DJANGO_ALLOWED_HOSTS` | `absen.mtssunankalijagatulung.sch.id,www.absen.mtssunankalijagatulung.sch.id` |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://absen.mtssunankalijagatulung.sch.id,https://www.absen.mtssunankalijagatulung.sch.id` |
 | `MEDIA_ENCRYPTION_KEY` | Kunci Fernet valid. Buat setelah instalasi requirements dengan `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. |
+| `WEB_PUSH_VAPID_PUBLIC_KEY` | Kunci publik Web Push. Buat berpasangan dengan perintah `python manage.py generate_vapid_keys`. |
+| `WEB_PUSH_VAPID_PRIVATE_KEY` | Kunci privat Web Push hasil perintah yang sama. Simpan sebagai rahasia. |
+| `WEB_PUSH_VAPID_SUBJECT` | Kontak server, misalnya `mailto:admin@absen.mtssunankalijagatulung.sch.id`. |
 | `DB_ENGINE` | `django.db.backends.postgresql` |
 | `DB_NAME` | Nama database PostgreSQL cPanel |
 | `DB_USER` | User PostgreSQL cPanel dengan hak akses ke database |

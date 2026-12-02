@@ -15,6 +15,7 @@ from PIL import Image, UnidentifiedImageError
 from accounts.models import UserGuru
 from core.geo import calculate_haversine, parse_coordinates
 from core.models import LokasiSekolah, TitikQRCetak
+from core.push_notifications import send_push_notification
 from core.qr_engine import GURU_PREFIX, PRINTABLE_PREFIX, TV_PREFIX, generate_teacher_qr_token, verify_dynamic_qr_token, verify_teacher_qr_token
 
 from .forms import PengajuanIzinForm
@@ -127,6 +128,12 @@ def leave_requests(request):
                 leave = form.save(commit=False)
                 leave.guru = request.user
                 leave.save()
+            send_push_notification(
+                UserGuru.objects.filter(role__in=("kamad", "admin")),
+                "Pengajuan izin baru",
+                f"{request.user.nama_lengkap} mengajukan {leave.get_jenis_izin_display()}.",
+                "/admin/persetujuan-izin",
+            )
             messages.success(request, "Pengajuan izin berhasil dikirim untuk persetujuan.")
             return redirect("leave-requests")
         submission_error = True

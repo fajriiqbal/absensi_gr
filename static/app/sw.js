@@ -1,4 +1,4 @@
-const CACHE_NAME = 'presensi-static-v5';
+const CACHE_NAME = 'presensi-static-v6';
 const APP_ASSETS = [
 	'/pwa/manifest-v5.json',
 	'/pwa/icon/v5/64.png',
@@ -25,4 +25,41 @@ self.addEventListener('fetch', event => {
 	if (event.request.method !== 'GET' || requestUrl.origin !== self.location.origin) return;
 	if (!requestUrl.pathname.startsWith('/static/') && !requestUrl.pathname.startsWith('/pwa/')) return;
 	event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request)));
+});
+
+function base64UrlToUint8Array(value) {
+	const padding = '='.repeat((4 - value.length % 4) % 4);
+	const base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
+	const raw = atob(base64);
+	return Uint8Array.from([...raw].map(character => character.charCodeAt(0)));
+}
+
+self.addEventListener('push', event => {
+	let data = {};
+	try { data = event.data ? event.data.json() : {}; } catch (_) {}
+	const title = data.title || 'Presensi Guru';
+	const options = {
+		body: data.body || 'Ada pembaruan baru.',
+		icon: '/pwa/icon/v5/192.png',
+		badge: '/pwa/icon/v5/64.png',
+		data: { url: data.url || '/guru/scan' },
+		tag: data.tag || 'presensi-notification',
+		renotify: true,
+	};
+	event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', event => {
+	event.notification.close();
+	const url = event.notification.data && event.notification.data.url ? event.notification.data.url : '/guru/scan';
+	event.waitUntil(
+		self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
+			const existing = clients.find(client => client.url && new URL(client.url).origin === self.location.origin);
+			if (existing) {
+				existing.focus();
+				return existing.navigate(url);
+			}
+			return self.clients.openWindow(url);
+		})
+	);
 });
