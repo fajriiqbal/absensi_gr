@@ -64,6 +64,7 @@ class LoginPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "install-status")
         self.assertContains(response, "/service-worker.js")
+        self.assertContains(response, 'id="push-toggle" class="button button-muted">Aktifkan</button>')
 
     def test_push_subscription_can_be_saved_and_removed(self):
         teacher = UserGuru.objects.create_user(

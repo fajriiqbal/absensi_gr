@@ -90,73 +90,96 @@ async function getPushSubscription() {
 }
 
 async function refreshPushStatus() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-    pushStatus.textContent = 'Browser ini tidak mendukung notifikasi Web Push.';
-    pushButton.disabled = true;
-    return;
-  }
   if (!window.isSecureContext) {
     pushStatus.textContent = 'Notifikasi memerlukan HTTPS.';
-    pushButton.disabled = true;
+    pushButton.textContent = 'Aktifkan';
     return;
   }
-  const subscription = await getPushSubscription();
-  const permission = Notification.permission;
-  if (subscription && permission === 'granted') {
-    pushStatus.textContent = 'Notifikasi aktif di perangkat ini.';
-    pushButton.textContent = 'Nonaktifkan';
-  } else {
-    pushStatus.textContent = permission === 'denied'
-      ? 'Izin notifikasi ditolak. Aktifkan di pengaturan browser.'
-      : 'Notifikasi belum aktif.';
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    pushStatus.textContent = 'Browser ini tidak mendukung notifikasi Web Push.';
+    pushButton.textContent = 'Aktifkan';
+    return;
+  }
+  try {
+    const subscription = await getPushSubscription();
+    const permission = Notification.permission;
+    if (subscription && permission === 'granted') {
+      pushStatus.textContent = 'Notifikasi aktif di perangkat ini.';
+      pushButton.textContent = 'Nonaktifkan';
+    } else {
+      pushStatus.textContent = permission === 'denied'
+        ? 'Izin notifikasi ditolak. Aktifkan di pengaturan browser.'
+        : 'Notifikasi belum aktif.';
+      pushButton.textContent = 'Aktifkan';
+    }
+  } catch (error) {
+    pushStatus.textContent = 'Layanan notifikasi belum siap. Muat ulang halaman, lalu coba lagi.';
     pushButton.textContent = 'Aktifkan';
   }
 }
 
 pushButton.addEventListener('click', async () => {
+  if (!window.isSecureContext) {
+    pushStatus.textContent = 'Notifikasi hanya dapat diaktifkan melalui HTTPS.';
+    return;
+  }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    pushStatus.textContent = 'Browser ini belum mendukung Web Push. Gunakan Chrome Android atau instal aplikasi dari Safari di iPhone.';
+    return;
+  }
+
   pushButton.disabled = true;
+  let actionError = '';
   try {
+    let permission = Notification.permission;
+    if (permission === 'default') {
+      permission = await Notification.requestPermission();
+    }
+    if (permission !== 'granted' && pushButton.textContent !== 'Nonaktifkan') {
+      throw new Error('Izin notifikasi belum diberikan. Izinkan notifikasi pada prompt browser.');
+    }
+
     const registration = await navigator.serviceWorker.ready;
     let subscription = await registration.pushManager.getSubscription();
     if (subscription) {
-      await subscription.unsubscribe();
-      await fetch('{% url "push-unsubscribe" %}', {
+      const response = await fetch('{% url "push-unsubscribe" %}', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
         body: JSON.stringify({endpoint: subscription.endpoint}),
       });
+      if (!response.ok) throw new Error('Gagal memperbarui langganan di server. Coba lagi.');
+      await subscription.unsubscribe();
     } else {
       if (!{{ vapid_public_key|yesno:"true,false" }}) {
-        pushStatus.textContent = 'Konfigurasi kunci notifikasi server belum selesai.';
-        pushButton.disabled = false;
-        return;
+        throw new Error('Konfigurasi kunci notifikasi server belum selesai.');
       }
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') throw new Error('Izin notifikasi ditolak.');
       const publicKeyResponse = await fetch('{% url "push-public-key" %}');
+      if (!publicKeyResponse.ok) throw new Error('Gagal mengambil kunci notifikasi dari server.');
       const publicKeyData = await publicKeyResponse.json();
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(publicKeyData.publicKey),
       });
-      await fetch('{% url "push-subscribe" %}', {
+      const response = await fetch('{% url "push-subscribe" %}', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
         body: JSON.stringify(subscription.toJSON()),
       });
+      if (!response.ok) throw new Error('Langganan berhasil dibuat di perangkat, tetapi gagal disimpan di server. Coba aktifkan kembali.');
     }
   } catch (error) {
-    pushStatus.textContent = error.message || 'Tidak dapat mengubah pengaturan notifikasi.';
+    actionError = error.message || 'Tidak dapat mengubah pengaturan notifikasi.';
+  } finally {
+    await refreshPushStatus();
+    pushButton.disabled = false;
+    if (actionError) pushStatus.textContent = actionError;
   }
-  pushButton.disabled = false;
-  await refreshPushStatus();
 });
 
 if (window.isSecureContext) {
   refreshPushStatus();
 } else {
   pushStatus.textContent = 'Notifikasi memerlukan HTTPS.';
-  pushButton.disabled = true;
 }
 </script>
 {% endblock %}
