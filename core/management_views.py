@@ -8,6 +8,7 @@ from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import UserGuru
@@ -17,6 +18,7 @@ from attendance.models import AbsensiLog, PengajuanIzin
 from .management_forms import (
     AbsensiLogManagementForm,
     GroupManagementForm,
+    ManualAttendanceEntryForm,
     JadwalPelajaranIzinManagementFormSet,
     LokasiSekolahManagementForm,
     PengajuanIzinManagementForm,
@@ -344,10 +346,53 @@ def group_edit(request, pk):
 @login_required
 def attendance_add(request):
     _require_admin(request)
-    return _record_form(
-        request, model=AbsensiLog, form_class=AbsensiLogManagementForm,
-        title="Tambah data presensi", list_url="admin-attendance",
-    )
+    form = ManualAttendanceEntryForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        guru = form.cleaned_data["guru"]
+        jenis_absen = form.cleaned_data["jenis_absen"]
+        status = form.cleaned_data["status"]
+        now = timezone.now()
+        today = timezone.localdate(now)
+
+        with transaction.atomic():
+            attendance = AbsensiLog.objects.select_for_update().filter(
+                guru=guru,
+                tanggal=today,
+            ).first()
+            if jenis_absen == "masuk":
+                if attendance and attendance.waktu_masuk:
+                    form.add_error("guru", "Presensi masuk guru ini sudah tercatat hari ini.")
+                else:
+                    if attendance is None:
+                        attendance = AbsensiLog(
+                            guru=guru,
+                            tanggal=today,
+                            metode_scan="manual_kiosk",
+                        )
+                    attendance.waktu_masuk = now
+                    attendance.metode_scan = "manual_kiosk"
+                    attendance.status = status
+                    attendance.save()
+            elif attendance is None or attendance.waktu_masuk is None:
+                form.add_error("guru", "Catat presensi masuk guru ini terlebih dahulu sebelum presensi pulang.")
+            elif attendance.waktu_pulang:
+                form.add_error("guru", "Presensi pulang guru ini sudah tercatat hari ini.")
+            else:
+                attendance.waktu_pulang = now
+                attendance.status_pulang = status
+                attendance.save(update_fields=("waktu_pulang", "status_pulang"))
+
+        if not form.errors:
+            action = "masuk" if jenis_absen == "masuk" else "pulang"
+            messages.success(request, f"Presensi {action} {guru.nama_lengkap} berhasil dicatat.")
+            return redirect("admin-attendance")
+
+    return render(request, "core/admin_record_form.html", {
+        "title": "Tambah data presensi",
+        "form": form,
+        "list_url": reverse("admin-attendance"),
+        "attendance_entry": True,
+    })
 
 
 @login_required

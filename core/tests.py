@@ -294,7 +294,7 @@ class AdminDashboardTests(TestCase):
         worker = self.client.get(reverse("service-worker"))
         self.assertEqual(worker.status_code, 200)
         self.assertEqual(worker["Service-Worker-Allowed"], "/")
-        self.assertContains(worker, "presensi-static-v5")
+        self.assertContains(worker, "presensi-static-v7")
 
         manifest_response = self.client.get(reverse("pwa-manifest"))
         self.assertEqual(manifest_response.status_code, 200)
@@ -573,20 +573,20 @@ class AdminManagementCRUDTests(TestCase):
             password="TeacherPass!734",
         )
         response = self.client.post(reverse("admin-attendance-add"), {
+            "jenis_absen": "masuk",
             "guru": teacher.pk,
-            "waktu_masuk": "2026-11-04T07:00",
-            "waktu_pulang": "",
-            "lat_masuk": "",
-            "long_masuk": "",
-            "metode_scan": "manual_kiosk",
             "status": "hadir",
-            "catatan": "Data awal",
         })
         self.assertRedirects(response, reverse("admin-attendance"))
         attendance = AbsensiLog.objects.get(guru=teacher)
+        self.assertIsNotNone(attendance.waktu_masuk)
+        self.assertEqual(attendance.metode_scan, "manual_kiosk")
         response = self.client.get(reverse("admin-attendance-edit", args=(attendance.pk,)))
         self.assertContains(response, 'type="datetime-local"')
-        self.assertContains(response, 'value="2026-11-04T07:00"')
+        self.assertContains(
+            response,
+            f'value="{timezone.localtime(attendance.waktu_masuk):%Y-%m-%dT%H:%M}"',
+        )
         response = self.client.post(reverse("admin-attendance-edit", args=(attendance.pk,)), {
             "guru": teacher.pk,
             "waktu_masuk": "2026-11-04T07:00",
@@ -637,6 +637,61 @@ class AdminManagementCRUDTests(TestCase):
             response = self.client.post(reverse("admin-record-delete", args=(model_name, record.pk)))
             self.assertRedirects(response, reverse(list_route))
             self.assertFalse(type(record).objects.filter(pk=record.pk).exists())
+
+    def test_admin_can_record_check_out_and_prevent_duplicates(self):
+        admin_user = UserGuru.objects.create_superuser(
+            username="manual-attendance-admin",
+            nip="900098",
+            nama_lengkap="Admin Presensi Manual",
+            email="manual-attendance-admin@example.test",
+            password="ManualAdmin!734",
+        )
+        teacher = UserGuru.objects.create_user(
+            username="manual-attendance-teacher",
+            nip="910003",
+            nama_lengkap="Guru Manual",
+            email="manual-attendance@example.test",
+            password="ManualTeacher!734",
+        )
+        self.client.force_login(admin_user)
+
+        page = self.client.get(reverse("admin-attendance-add"))
+        self.assertContains(page, "Jenis absen")
+        self.assertContains(page, "Nama guru")
+        self.assertContains(page, "Status")
+
+        response = self.client.post(reverse("admin-attendance-add"), {
+            "jenis_absen": "pulang",
+            "guru": teacher.pk,
+            "status": "tepat_waktu",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Catat presensi masuk guru ini terlebih dahulu")
+        self.assertFalse(AbsensiLog.objects.filter(guru=teacher).exists())
+
+        self.client.post(reverse("admin-attendance-add"), {
+            "jenis_absen": "masuk",
+            "guru": teacher.pk,
+            "status": "terlambat",
+        })
+        attendance = AbsensiLog.objects.get(guru=teacher)
+        response = self.client.post(reverse("admin-attendance-add"), {
+            "jenis_absen": "pulang",
+            "guru": teacher.pk,
+            "status": "pulang_cepat",
+        })
+        self.assertRedirects(response, reverse("admin-attendance"))
+        attendance.refresh_from_db()
+        self.assertIsNotNone(attendance.waktu_pulang)
+        self.assertEqual(attendance.status_pulang, "pulang_cepat")
+
+        response = self.client.post(reverse("admin-attendance-add"), {
+            "jenis_absen": "pulang",
+            "guru": teacher.pk,
+            "status": "tepat_waktu",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Presensi pulang guru ini sudah tercatat")
 
     def test_admin_can_download_approved_leave_pdf_from_leave_and_attendance_lists(self):
         teacher = UserGuru.objects.create_user(

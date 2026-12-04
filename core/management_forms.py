@@ -129,6 +129,50 @@ class AbsensiLogManagementForm(forms.ModelForm):
         }
 
 
+class ManualAttendanceEntryForm(forms.Form):
+    ATTENDANCE_TYPE_CHOICES = (
+        ("", "Pilih jenis absen"),
+        ("masuk", "Absen masuk"),
+        ("pulang", "Absen pulang"),
+    )
+    CHECK_IN_STATUS_CHOICES = (
+        ("", "Pilih status"),
+        ("hadir", "Hadir tepat waktu"),
+        ("terlambat", "Terlambat"),
+    )
+    CHECK_OUT_STATUS_CHOICES = (
+        ("", "Pilih status"),
+        ("tepat_waktu", "Pulang tepat waktu"),
+        ("pulang_cepat", "Pulang lebih awal"),
+    )
+
+    jenis_absen = forms.ChoiceField(
+        label="Jenis absen",
+        choices=ATTENDANCE_TYPE_CHOICES,
+        widget=forms.Select(attrs={"class": "field"}),
+    )
+    guru = forms.ModelChoiceField(
+        label="Nama guru",
+        queryset=UserGuru.objects.none(),
+        widget=forms.Select(attrs={"class": "field"}),
+    )
+    status = forms.ChoiceField(
+        label="Status",
+        choices=CHECK_IN_STATUS_CHOICES,
+        widget=forms.Select(attrs={"class": "field"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["guru"].queryset = UserGuru.objects.filter(
+            role="guru",
+            is_active=True,
+        ).order_by("nama_lengkap", "nip")
+        kind = self.data.get("jenis_absen") if self.is_bound else self.initial.get("jenis_absen")
+        if kind == "pulang":
+            self.fields["status"].choices = self.CHECK_OUT_STATUS_CHOICES
+
+
 class PengajuanIzinManagementForm(forms.ModelForm):
     class Meta:
         model = PengajuanIzin

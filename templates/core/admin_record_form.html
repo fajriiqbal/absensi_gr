@@ -5,6 +5,7 @@
   <header class="border-b border-[#dbe1dc] pb-5">
     <p class="text-xs font-bold uppercase tracking-[.18em] text-[#a45642]">Manajemen Dashboard</p>
     <h1 class="mt-2 text-2xl font-semibold text-[#173f35]">{{ title }}</h1>
+    {% if attendance_entry %}<p class="mt-2 text-sm text-[#63736b]">Presensi dicatat untuk hari ini menggunakan waktu saat tombol Simpan ditekan. Untuk presensi pulang, guru harus sudah memiliki catatan presensi masuk hari ini.</p>{% endif %}
   </header>
 
   <form method="post" enctype="multipart/form-data" class="mt-6 space-y-5 border-y border-[#dbe1dc] bg-white p-5 sm:p-7">
@@ -107,6 +108,44 @@
       list.append(fragment);
       totalForms.value = String(index + 1);
     });
+  })();
+</script>
+{% endif %}
+{% if attendance_entry %}
+<script>
+  (() => {
+    const typeField = document.querySelector('#id_jenis_absen');
+    const statusField = document.querySelector('#id_status');
+    if (!typeField || !statusField) return;
+
+    const statusChoices = {
+      masuk: [
+        ['', 'Pilih status'],
+        ['hadir', 'Hadir tepat waktu'],
+        ['terlambat', 'Terlambat'],
+      ],
+      pulang: [
+        ['', 'Pilih status'],
+        ['tepat_waktu', 'Pulang tepat waktu'],
+        ['pulang_cepat', 'Pulang lebih awal'],
+      ],
+    };
+    const updateStatusChoices = () => {
+      const previousValue = statusField.value;
+      const choices = statusChoices[typeField.value] || statusChoices.masuk;
+      statusField.replaceChildren(...choices.map(([value, label]) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = label;
+        return option;
+      }));
+      if (choices.some(([value]) => value === previousValue)) {
+        statusField.value = previousValue;
+      }
+    };
+
+    typeField.addEventListener('change', updateStatusChoices);
+    updateStatusChoices();
   })();
 </script>
 {% endif %}
